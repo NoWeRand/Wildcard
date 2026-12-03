@@ -12,7 +12,7 @@ import java.util.List;
 /** Client-side mirror of the world card state. */
 public final class ClientWildcardState {
     private static volatile StateSyncPayload state = new StateSyncPayload(
-            GlobalTask.RANDOM.name(), false, false, List.of(), List.of(0, 0, 0, 0, 0));
+            GlobalTask.RANDOM.name(), false, false, List.of(), List.of(0, 0, 0, 0, 0), 0);
 
     private ClientWildcardState() {
     }
@@ -23,8 +23,13 @@ public final class ClientWildcardState {
                 payload.initialized(),
                 payload.completed(),
                 List.copyOf(payload.cards()),
-                List.copyOf(payload.cancelTokens())
+                List.copyOf(payload.cancelTokens()),
+                payload.collected()
         );
+    }
+
+    public static int collected() {
+        return state.collected();
     }
 
     public static boolean initialized() {

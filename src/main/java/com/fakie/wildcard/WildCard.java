@@ -4,8 +4,12 @@ import com.fakie.wildcard.logic.CardEngine;
 import com.fakie.wildcard.network.WildCardNetworking;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.ItemEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.resources.Identifier;
@@ -21,6 +25,8 @@ public class WildCard implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		WildCardNetworking.init();
+		com.fakie.wildcard.sound.WildcardSounds.init();
+		com.fakie.wildcard.command.WildcardCommands.init();
 
 		ServerLifecycleEvents.SERVER_STARTED.register(CardEngine::onServerStarted);
 		ServerTickEvents.END_SERVER_TICK.register(CardEngine::onServerTick);
@@ -29,7 +35,12 @@ public class WildCard implements ModInitializer {
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> CardEngine.onPlayerDisconnect(handler.player));
 
 		ServerLivingEntityEvents.AFTER_DEATH.register(CardEngine::onEntityDeath);
+		ServerLivingEntityEvents.AFTER_DAMAGE.register(CardEngine::onLivingDamage);
 		UseBlockCallback.EVENT.register(CardEngine::onUseBlock);
+		UseEntityCallback.EVENT.register(CardEngine::onUseEntity);
+		ItemEvents.USE.register(CardEngine::onUseItem);
+		PlayerBlockBreakEvents.AFTER.register(CardEngine::onBlockBreak);
+		ServerEntityEvents.ENTITY_LOAD.register(CardEngine::onEntityLoad);
 
 		LOGGER.info("Wildcard initialized with {} cards.", com.fakie.wildcard.card.Cards.count());
 	}

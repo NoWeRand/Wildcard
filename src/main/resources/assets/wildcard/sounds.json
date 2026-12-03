@@ -1,0 +1,26 @@
+{
+  "music.wildcard.track1": {
+    "sounds": [
+      {
+        "name": "wildcard:music/track1",
+        "stream": true
+      }
+    ]
+  },
+  "music.wildcard.track2": {
+    "sounds": [
+      {
+        "name": "wildcard:music/track2",
+        "stream": true
+      }
+    ]
+  },
+  "music.wildcard.track3": {
+    "sounds": [
+      {
+        "name": "wildcard:music/track3",
+        "stream": true
+      }
+    ]
+  }
+}

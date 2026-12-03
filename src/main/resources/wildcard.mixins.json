@@ -4,7 +4,9 @@
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
 		"LivingEntityMixin",
-		"PlayerAdvancementsMixin"
+		"PlayerAdvancementsMixin",
+		"PlayerMixin",
+		"ServerExplosionMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

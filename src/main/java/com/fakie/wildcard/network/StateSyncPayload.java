@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public record StateSyncPayload(String task, boolean initialized, boolean completed,
-                               List<String> cards, List<Integer> cancelTokens) implements CustomPacketPayload {
+                               List<String> cards, List<Integer> cancelTokens, int collected) implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<StateSyncPayload> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath("wildcard", "state_sync"));
 
@@ -23,7 +23,8 @@ public record StateSyncPayload(String task, boolean initialized, boolean complet
                 input.readBoolean(),
                 input.readBoolean(),
                 readStrings(input),
-                readInts(input, Rarity.values().length)
+                readInts(input, Rarity.values().length),
+                input.readVarInt()
         );
     }
 
@@ -36,6 +37,7 @@ public record StateSyncPayload(String task, boolean initialized, boolean complet
             int value = i < this.cancelTokens.size() ? this.cancelTokens.get(i) : 0;
             output.writeVarInt(value);
         }
+        output.writeVarInt(this.collected);
     }
 
     private static List<String> readStrings(FriendlyByteBuf input) {

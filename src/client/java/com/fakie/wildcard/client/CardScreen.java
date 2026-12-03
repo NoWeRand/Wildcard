@@ -2,6 +2,8 @@ package com.fakie.wildcard.client;
 
 import com.fakie.wildcard.card.Card;
 import com.fakie.wildcard.card.Rarity;
+import com.fakie.wildcard.network.RequestStatePayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -32,6 +34,16 @@ public class CardScreen extends Screen {
     }
 
     @Override
+    protected void init() {
+        super.init();
+        // Ask the server for the freshest card list / cancellation tokens so the
+        // menu never works with a stale mirror.
+        if (ClientPlayNetworking.canSend(RequestStatePayload.TYPE)) {
+            ClientPlayNetworking.send(new RequestStatePayload());
+        }
+    }
+
+    @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         graphics.fill(0, 0, this.width, this.height, 0xD0000000);
     }
@@ -49,6 +61,9 @@ public class CardScreen extends Screen {
 
         String title = "WILDCARD — КАРТЫ";
         graphics.text(font, Component.literal(title), panelX + (panelWidth - font.width(title)) / 2, panelY + 9, 0xFFFFFFFF);
+
+        String collected = ClientWildcardState.collected() + " / 1000";
+        graphics.text(font, Component.literal(collected), panelX + panelWidth - font.width(collected) - 14, panelY + 9, 0xFFFFD700);
 
         String task = "Задание: " + ClientWildcardState.taskName()
                 + (ClientWildcardState.completed() ? " — ВЫПОЛНЕНО" : "");
@@ -116,23 +131,24 @@ public class CardScreen extends Screen {
                     panelY + panelHeight / 2, 0xFFAAAAAA);
         }
 
-        // Hovered card description / footer hint.
-        String footer;
-        int footerColor = 0xFFB0B0B0;
-        if (hovered != null) {
-            footer = hovered.id() + ": " + hovered.description();
-            footerColor = 0xFFE0E0E0;
-        } else if (!this.notice.isEmpty()) {
-            footer = this.notice;
-            footerColor = 0xFFFF7777;
-        } else {
-            footer = "Карт на странице: " + (end - start) + " из " + cards.size();
+        // Footer: the result notice always gets a line of its own so feedback
+        // (for example "not enough tokens") is never hidden by the hover text.
+        int footerY = panelY + panelHeight - 42;
+        int line = 0;
+        if (!this.notice.isEmpty()) {
+            List<net.minecraft.util.FormattedCharSequence> noticeLines =
+                    font.split(Component.literal(this.notice), panelWidth - 30);
+            graphics.text(font, noticeLines.get(0), panelX + 14, footerY, 0xFFFF7777);
+            line = 1;
         }
-
-        List<net.minecraft.util.FormattedCharSequence> lines = font.split(Component.literal(footer), panelWidth - 30);
-        int footerY = panelY + panelHeight - 40;
-        for (int i = 0; i < Math.min(lines.size(), 2); i++) {
-            graphics.text(font, lines.get(i), panelX + 14, footerY + i * 10, footerColor);
+        if (hovered != null) {
+            List<net.minecraft.util.FormattedCharSequence> descLines = font.split(
+                    Component.literal(hovered.id() + ": " + hovered.description()), panelWidth - 30);
+            graphics.text(font, descLines.get(0), panelX + 14, footerY + line * 10, 0xFFE0E0E0);
+        } else if (line == 0) {
+            String info = "Карт на странице: " + (end - start) + " из " + cards.size()
+                    + "  ·  ЛКМ по карте — отменить";
+            graphics.text(font, Component.literal(info), panelX + 14, footerY, 0xFFB0B0B0);
         }
 
         // Pagination.

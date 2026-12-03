@@ -1,6 +1,8 @@
 package com.fakie.wildcard.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
 
@@ -16,11 +18,56 @@ public final class ClientOptionsController {
     private static Map<SoundSource, Double> savedVolumes;
     private static int soundTicker;
 
+    private static int spinCooldown;
+    private static int spinTicks;
+    private static float spinDir;
+    private static boolean arrowsSwapped;
+    private static InputConstants.Key[] savedMovementKeys;
+
+    private static int captchaTimer = 12000;
+
+    private static boolean englishForced;
+    private static String savedLanguage;
+
     private ClientOptionsController() {
     }
 
     public static void tick(Minecraft minecraft) {
         boolean inGame = minecraft.player != null && ClientWildcardState.initialized();
+
+        // S8 — burgers: the game language is forced to English.
+        boolean englishCard = inGame && ClientWildcardState.active("S8");
+        if (englishCard && !englishForced) {
+            englishForced = true;
+            savedLanguage = minecraft.options.languageCode;
+            if (!"en_us".equals(minecraft.getLanguageManager().getSelected())) {
+                minecraft.getLanguageManager().setSelected("en_us");
+                minecraft.options.languageCode = "en_us";
+                minecraft.reloadResourcePacks();
+            }
+        } else if (!englishCard && englishForced) {
+            englishForced = false;
+            if (savedLanguage != null && !savedLanguage.equals(minecraft.getLanguageManager().getSelected())) {
+                minecraft.getLanguageManager().setSelected(savedLanguage);
+                minecraft.options.languageCode = savedLanguage;
+                minecraft.reloadResourcePacks();
+            }
+            savedLanguage = null;
+        }
+
+        // R6 — captcha: every 10 minutes a blocking verification appears.
+        if (inGame && ClientWildcardState.active("R6")) {
+            if (captchaTimer <= 0) {
+                if (minecraft.gui.screen() == null) {
+                    minecraft.gui.setScreen(new CaptchaScreen());
+                    captchaTimer = 12000;
+                }
+            } else {
+                captchaTimer--;
+            }
+        } else {
+            captchaTimer = 12000;
+        }
 
         boolean fovCard = inGame && ClientWildcardState.active("R11");
         if (fovCard) {
@@ -102,6 +149,54 @@ public final class ClientOptionsController {
                 minecraft.options.getSoundSourceOptionInstance(entry.getKey()).set(entry.getValue());
             }
             savedVolumes = null;
+        }
+
+        // R9 — BARREL: the camera suddenly spins 360 degrees every 10 seconds.
+        if (inGame && ClientWildcardState.active("R9")) {
+            if (spinTicks > 0) {
+                spinTicks--;
+                if (minecraft.player != null) {
+                    minecraft.player.setYRot(minecraft.player.getYRot() + spinDir);
+                }
+            } else if (++spinCooldown >= 200) {
+                spinCooldown = 0;
+                spinTicks = 20;
+                spinDir = minecraft.player != null && minecraft.player.getRandom().nextBoolean() ? 18.0F : -18.0F;
+            }
+        } else {
+            spinTicks = 0;
+            spinCooldown = 0;
+        }
+
+        // R15 — forward in time: WASD becomes the arrow keys.
+        boolean arrowCard = inGame && ClientWildcardState.active("R15");
+        if (arrowCard && !arrowsSwapped) {
+            arrowsSwapped = true;
+            savedMovementKeys = new InputConstants.Key[]{readKey(minecraft.options.keyUp), readKey(minecraft.options.keyDown),
+                    readKey(minecraft.options.keyLeft), readKey(minecraft.options.keyRight)};
+            minecraft.options.keyUp.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_UP));
+            minecraft.options.keyDown.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_DOWN));
+            minecraft.options.keyLeft.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_LEFT));
+            minecraft.options.keyRight.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_RIGHT));
+        } else if (!arrowCard && arrowsSwapped) {
+            arrowsSwapped = false;
+            if (savedMovementKeys != null) {
+                minecraft.options.keyUp.setKey(savedMovementKeys[0]);
+                minecraft.options.keyDown.setKey(savedMovementKeys[1]);
+                minecraft.options.keyLeft.setKey(savedMovementKeys[2]);
+                minecraft.options.keyRight.setKey(savedMovementKeys[3]);
+                savedMovementKeys = null;
+            }
+        }
+    }
+
+    private static InputConstants.Key readKey(KeyMapping mapping) {
+        try {
+            var field = KeyMapping.class.getDeclaredField("key");
+            field.setAccessible(true);
+            return (InputConstants.Key) field.get(mapping);
+        } catch (ReflectiveOperationException exception) {
+            return mapping.getDefaultKey();
         }
     }
 }

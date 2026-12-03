@@ -1,4 +1,5 @@
 {
   "key.wildcard.menu": "Open card menu",
-  "key.categories.misc": "Miscellaneous"
+  "key.categories.misc": "Miscellaneous",
+  "wildcard.task.button": "Global task"
 }

@@ -35,7 +35,8 @@ public final class WildCardNetworking {
         for (Rarity rarity : Rarity.values()) {
             tokens.add(state.cancelTokens(rarity));
         }
-        return new StateSyncPayload(state.task().name(), state.isInitialized(), state.isCompleted(), cards, tokens);
+        return new StateSyncPayload(state.task().name(), state.isInitialized(), state.isCompleted(), cards, tokens,
+                state.collectedCount());
     }
 
     public static void sendState(ServerPlayer player, MinecraftServer server) {
