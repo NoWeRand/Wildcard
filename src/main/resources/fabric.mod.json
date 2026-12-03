@@ -3,7 +3,7 @@
 	"id": "wildcard",
 	"version": "${version}",
 	"name": "WildCard",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"description": "Wildcard: collectible modifier cards, global world tasks and a chaotic card system.",
 	"authors": [
 		"Me!"
 	],
