@@ -1,11 +1,11 @@
 package com.fakie.wildcard.card;
 
 public enum Rarity {
-    SIMPLE("Simple", "S", 0xFFB0B0B0, 22),
-    RARE("Rare", "R", 0xFF55AAFF, 22),
-    EPIC("Epic", "E", 0xFFB45CFF, 22),
-    LEGENDARY("Legendary", "L", 0xFFFFAA00, 22),
-    ARCANA("Arcana", "A", 0xFFFF4FA3, 12);
+    SIMPLE("Simple", "S", 0xFFD7DBE3, 22),
+    RARE("Rare", "R", 0xFF55D66B, 22),
+    EPIC("Epic", "E", 0xFFB96BFF, 22),
+    LEGENDARY("Legendary", "L", 0xFFFFD34E, 22),
+    ARCANA("Arcana", "A", 0xFFFF5FC8, 12);
 
     private final String displayName;
     private final String shortName;
