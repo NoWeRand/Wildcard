@@ -6,7 +6,6 @@ import com.fakie.wildcard.card.Conflicts;
 import com.fakie.wildcard.card.Rarity;
 import com.fakie.wildcard.WildCard;
 import com.fakie.wildcard.network.WildCardNetworking;
-import com.fakie.wildcard.sound.WildcardSounds;
 import com.fakie.wildcard.state.WildcardState;
 import com.fakie.wildcard.task.GlobalTask;
 import com.fakie.wildcard.task.PendingGlobalTask;
@@ -18,8 +17,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -197,6 +194,23 @@ public final class CardEngine {
             // Only hand out cards whose effect actually works, so nobody is
             // stuck with a dead modifier. Unimplemented cards stay reachable
             // through /givecard for testing.
+            if (card.isImplemented() && !state.hasCard(card.id())
+                    && !Conflicts.conflictsWithAny(card.id(), state.activeCards())) {
+                candidates.add(card);
+            }
+        }
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        Card chosen = candidates.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(candidates.size()));
+        state.addCard(chosen.id());
+        return chosen;
+    }
+
+    /** Draws a random implemented card of any rarity (used by {@code /givecard ... random}). */
+    public static Card drawRandomAny(WildcardState state) {
+        List<Card> candidates = new ArrayList<>();
+        for (Card card : Cards.all()) {
             if (card.isImplemented() && !state.hasCard(card.id())
                     && !Conflicts.conflictsWithAny(card.id(), state.activeCards())) {
                 candidates.add(card);
@@ -979,12 +993,8 @@ public final class CardEngine {
 
     private static void applyLateTickEffects(ServerPlayer player, WildcardState state,
                                              ServerLevel level, RandomSource random, PlayerTrack track) {
-        // S2 — golden rain FM: chart tracks play for the rest of the run.
-        if (state.hasCard("S2") && track.ticks % 6000 == 200) {
-            SoundEvent[] tracks = WildcardSounds.tracks();
-            level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    tracks[random.nextInt(tracks.length)], SoundSource.MUSIC, 1.0F, 1.0F);
-        }
+        // S2 — golden rain FM is driven entirely client-side by WildcardMusic, so
+        // the chart tracks loop back-to-back instead of overlapping.
 
         // R19 — Jesus: walk on water unless crouching.
         if (state.hasCard("R19") && !player.isShiftKeyDown() && !player.isPassenger()) {

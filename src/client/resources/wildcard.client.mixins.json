@@ -4,7 +4,10 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"CreateWorldScreenMixin",
-		"ScreenInvoker"
+		"GameRendererPostEffectMixin",
+		"ScreenInvoker",
+		"SoundBufferMixin",
+		"SoundEngineMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

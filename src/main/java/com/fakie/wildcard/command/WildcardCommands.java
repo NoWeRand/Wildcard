@@ -11,14 +11,18 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 
@@ -26,10 +30,17 @@ import java.util.Locale;
  * Debug / administration commands for the Wildcard card system.
  *
  * <pre>
- *   /givecard &lt;card&gt;             - grant a card, e.g. /givecard E33
- *   /givecard cancel &lt;rarity&gt;     - add one cancellation token, e.g. /givecard cancel E
- *   /givecard cancel &lt;rarity&gt; &lt;n&gt; - add n cancellation tokens
+ *   /givecard &lt;target&gt; &lt;card&gt;        - grant a card by id or name, e.g. /givecard @s E33 or /givecard @s Golden_Rain_FM
+ *   /givecard &lt;target&gt; &lt;rarity&gt;      - grant a random card of that rarity, e.g. /givecard @a S
+ *   /givecard &lt;target&gt; random        - grant any random card
+ *   /givecard &lt;target&gt; all           - grant every card in the game
+ *   /givecard &lt;target&gt; del&lt;rarity&gt;   - grant a cancellation of that rarity, e.g. /givecard @s delA
+ *   /givecard cancel &lt;rarity&gt;         - add one cancellation token, e.g. /givecard cancel E
+ *   /givecard cancel &lt;rarity&gt; &lt;n&gt;     - add n cancellation tokens
  * </pre>
+ *
+ * <p>{@code <target>} uses the vanilla selector syntax: {@code @a}, {@code @p},
+ * {@code @r}, {@code @s} or a plain player name.</p>
  */
 public final class WildcardCommands {
     private WildcardCommands() {
@@ -53,38 +64,153 @@ public final class WildcardCommands {
                                         .executes(context -> giveCancelToken(context.getSource(),
                                                 StringArgumentType.getString(context, "rarity"),
                                                 IntegerArgumentType.getInteger(context, "count"))))))
-                .then(Commands.argument("card", StringArgumentType.word())
-                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(cardSuggestions(), builder))
-                        .executes(context -> giveCard(context.getSource(),
-                                StringArgumentType.getString(context, "card")))));
+                .then(Commands.argument("targets", EntityArgument.players())
+                        .then(Commands.argument("card", StringArgumentType.word())
+                                .suggests((context, builder) ->
+                                        SharedSuggestionProvider.suggest(cardSuggestions(), builder))
+                                .executes(context -> giveCard(context.getSource(),
+                                        EntityArgument.getPlayers(context, "targets"),
+                                        StringArgumentType.getString(context, "card"))))));
     }
 
     private static List<String> cardSuggestions() {
-        return Cards.all().stream().map(Card::id).toList();
+        List<String> suggestions = new ArrayList<>();
+        suggestions.add("random");
+        suggestions.add("all");
+        for (Rarity rarity : Rarity.values()) {
+            suggestions.add(rarity.shortName());
+            suggestions.add("del" + rarity.shortName());
+        }
+        for (Card card : Cards.all()) {
+            suggestions.add(card.id());
+        }
+        suggestions.addAll(Cards.englishNames());
+        return suggestions;
     }
 
     private static List<String> raritySuggestions() {
         return List.of("S", "R", "E", "L", "A");
     }
 
-    private static int giveCard(CommandSourceStack source, String rawId) throws CommandSyntaxException {
-        ServerPlayer player = source.getPlayerOrException();
-        MinecraftServer server = player.level().getServer();
-        if (server == null) {
+    /**
+     * Grants a card to the world (the deck is shared world-wide) and tells the
+     * selected players about it.
+     *
+     * <p>The {@code card} argument may be a concrete id ({@code S1}), an English
+     * alias ({@code Golden_Rain_FM}) or the card name in any language; a rarity
+     * letter or name ({@code S} / {@code simple}) for a random card of that
+     * rarity; {@code random} for any random card; {@code all} for every card in
+     * the game; or {@code del<rarity>} (e.g. {@code delA}) for a cancellation of
+     * that rarity.</p>
+     */
+    private static int giveCard(CommandSourceStack source, Collection<ServerPlayer> targets, String rawCard)
+            throws CommandSyntaxException {
+        if (targets.isEmpty()) {
+            source.sendFailure(Component.literal("Не найдено игроков-получателей."));
             return 0;
         }
-        Card card = Cards.byId(rawId.toUpperCase(Locale.ROOT));
-        if (card == null) {
-            source.sendFailure(Component.literal("Неизвестная карта: " + rawId));
-            return 0;
-        }
+
+        MinecraftServer server = source.getServer();
         WildcardState state = WildcardState.get(server);
         if (!state.isInitialized()) {
             CardEngine.initializeWorld(server, state);
         }
-        CardEngine.grantCard(player, state, card);
+
+        String token = rawCard.trim();
+        String upper = token.toUpperCase(Locale.ROOT);
+        String who = String.join(", ", targetNames(targets));
+
+        // /givecard <target> delA — a cancellation token for that rarity.
+        if (upper.startsWith("DEL") && upper.length() > 3) {
+            Rarity rarity = Rarity.byId(token.substring(3));
+            if (rarity == null) {
+                source.sendFailure(Component.literal("Неизвестная редкость после 'del': " + rawCard
+                        + " (delS / delR / delE / delL / delA)"));
+                return 0;
+            }
+            state.addCancelTokens(rarity, 1);
+            WildCardNetworking.broadcast(server);
+            Component notice = Component.literal("Получена отмена редкости " + rarity.displayName())
+                    .withStyle(ChatFormatting.GOLD);
+            for (ServerPlayer target : targets) {
+                target.sendSystemMessage(notice);
+            }
+            source.sendSuccess(() -> Component.literal("Отмена редкости " + rarity.displayName()
+                    + " выдана: " + who), true);
+            return targets.size();
+        }
+
+        // /givecard <target> all — every card in the game.
+        if (upper.equals("ALL")) {
+            for (Card card : Cards.all()) {
+                state.addCard(card.id());
+            }
+            WildCardNetworking.broadcast(server);
+            Component notice = Component.literal("Получены все карты (" + Cards.count() + ")")
+                    .withStyle(ChatFormatting.GOLD);
+            for (ServerPlayer target : targets) {
+                target.sendSystemMessage(notice);
+            }
+            source.sendSuccess(() -> Component.literal("Выданы все карты (" + Cards.count()
+                    + ") игрокам: " + who), true);
+            return targets.size();
+        }
+
+        boolean randomAny = upper.equals("RANDOM") || upper.equals("*");
+        boolean randomOfRarity = false;
+        boolean duplicate = false;
+
+        Card card;
+        if (randomAny) {
+            card = CardEngine.drawRandomAny(state);
+        } else {
+            Card exact = Cards.resolve(token);
+            if (exact != null) {
+                card = exact;
+                if (state.hasCard(card.id())) {
+                    duplicate = true;
+                    state.addCancelTokens(card.rarity(), 1);
+                } else {
+                    state.addCard(card.id());
+                }
+            } else {
+                Rarity rarity = Rarity.byId(token);
+                if (rarity == null) {
+                    source.sendFailure(Component.literal(
+                            "Неизвестная карта, редкость или 'random': " + rawCard));
+                    return 0;
+                }
+                randomOfRarity = true;
+                card = CardEngine.drawRandom(state, rarity);
+            }
+        }
+
+        if (card == null) {
+            source.sendFailure(Component.literal(randomAny
+                    ? "Не осталось доступных карт."
+                    : "Не осталось доступных карт этой редкости."));
+            return 0;
+        }
+
+        Component notice = Component.literal("Получена карта [" + card.id() + "] " + card.name()
+                + " (" + card.rarity().displayName() + ")").withStyle(ChatFormatting.GOLD);
+        for (ServerPlayer target : targets) {
+            target.sendSystemMessage(notice);
+        }
         WildCardNetworking.broadcast(server);
-        return 1;
+
+        String suffix = duplicate ? " (дубликат — начислена отмена)"
+                : randomOfRarity ? " (случайная)" : "";
+        source.sendSuccess(() -> Component.literal("Карта " + card.id() + " выдана: " + who + suffix), true);
+        return targets.size();
+    }
+
+    private static List<String> targetNames(Collection<ServerPlayer> targets) {
+        List<String> names = new ArrayList<>(targets.size());
+        for (ServerPlayer target : targets) {
+            names.add(target.getScoreboardName());
+        }
+        return names;
     }
 
     private static int giveCancelToken(CommandSourceStack source, String rawRarity, int count)

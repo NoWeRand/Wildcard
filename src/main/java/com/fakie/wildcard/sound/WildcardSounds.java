@@ -6,19 +6,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvent;
 
 /**
- * Custom sound events. The S2 card plays these chart tracks.
+ * Custom sound events. The S2 card ("Golden Rain FM") plays the chart tracks
+ * shipped in {@code assets/wildcard/sounds/music/}.
  *
- * <p>Drop the .ogg files the player supplies into
- * {@code src/main/resources/assets/wildcard/sounds/music/} as
- * {@code track1.ogg}, {@code track2.ogg} and {@code track3.ogg}. They are wired up in
- * {@code assets/wildcard/sounds.json}. Missing files simply play nothing.</p>
+ * <p>All tracks are listed as weighted variants of a single
+ * {@code music.wildcard.track} event in {@code assets/wildcard/sounds.json}, so
+ * every play picks a random one. The {@link com.fakie.wildcard.client.WildcardMusic}
+ * client handler plays them one after another for as long as the card is active.</p>
  */
 public final class WildcardSounds {
-    public static final SoundEvent MUSIC_TRACK_1 = register("music.wildcard.track1");
-    public static final SoundEvent MUSIC_TRACK_2 = register("music.wildcard.track2");
-    public static final SoundEvent MUSIC_TRACK_3 = register("music.wildcard.track3");
-
-    private static final SoundEvent[] TRACKS = {MUSIC_TRACK_1, MUSIC_TRACK_2, MUSIC_TRACK_3};
+    public static final SoundEvent MUSIC_TRACK = register("music.wildcard.track");
 
     private WildcardSounds() {
     }
@@ -28,11 +25,12 @@ public final class WildcardSounds {
                 SoundEvent.createVariableRangeEvent(WildCard.id(path)));
     }
 
-    public static SoundEvent[] tracks() {
-        return TRACKS;
+    /** The single sound event that resolves to a random chart track. */
+    public static SoundEvent track() {
+        return MUSIC_TRACK;
     }
 
     public static void init() {
-        // Class-loading the fields performs the registration.
+        // Class-loading the field performs the registration.
     }
 }

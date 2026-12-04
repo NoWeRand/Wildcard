@@ -1,12 +1,15 @@
-S2 — ЗОЛОТОЙ ДОЖДЬ ФМ (custom chart music)
-==========================================
+S2 — «ЗОЛОТОЙ ДОЖДЬ ФМ» (chart music)
+====================================
 
-Drop the supplied .ogg tracks here with these exact names:
+This folder holds the chart tracks the S2 card plays back to back.
 
-    track1.ogg
-    track2.ogg
-    track3.ogg
+Files are standard Ogg Vorbis: track01.ogg … track51.ogg. They are all listed as
+weighted variants of a single sound event ("music.wildcard.track") in
+../../sounds.json, so every play picks a random one. The client handler
+com.fakie.wildcard.client.WildcardMusic keeps the music going while the card is
+active.
 
-They are already wired up in ../../../sounds.json as the sound events
-wildcard:music.wildcard.track1 / track2 / track3, which the S2 card plays on a
-loop via CardEngine. Missing files are simply silent — nothing crashes.
+Want to add or replace a track? Drop an .ogg here named after the next free
+number and add a matching entry to ../../sounds.json. The original .mp3 files
+that were converted are kept, untouched, in the (git-ignored) music-src/ folder
+at the repository root.

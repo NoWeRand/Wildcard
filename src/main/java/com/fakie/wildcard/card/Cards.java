@@ -3,8 +3,10 @@ package com.fakie.wildcard.card;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -15,6 +17,10 @@ public final class Cards {
     private static final Map<String, Card> BY_ID = new LinkedHashMap<>();
     private static final Map<Rarity, List<Card>> BY_RARITY = new EnumMap<>(Rarity.class);
     private static final List<Card> ALL;
+    /** Human-friendly English aliases (e.g. S2 -> "Golden_Rain_FM"). */
+    private static final Map<String, String> ENGLISH_NAMES = new LinkedHashMap<>();
+    /** Normalised lookup: id, English alias or name (any language) -> card. */
+    private static final Map<String, Card> BY_KEY = new HashMap<>();
 
     static {
         for (Rarity rarity : Rarity.values()) {
@@ -138,6 +144,16 @@ public final class Cards {
 
         List<Card> all = List.copyOf(BY_ID.values());
         ALL = Collections.unmodifiableList(all);
+
+        registerEnglishNames();
+        for (Card card : ALL) {
+            index(card.id(), card);
+            index(card.name(), card);
+            String english = ENGLISH_NAMES.get(card.id());
+            if (english != null) {
+                index(english, card);
+            }
+        }
     }
 
     private Cards() {
@@ -163,5 +179,170 @@ public final class Cards {
 
     public static int count() {
         return ALL.size();
+    }
+
+    /** English alias for a card id, or {@code null} if none is registered. */
+    public static String englishName(String id) {
+        return ENGLISH_NAMES.get(id);
+    }
+
+    /** All English aliases, in registration order (for command suggestions). */
+    public static List<String> englishNames() {
+        return List.copyOf(ENGLISH_NAMES.values());
+    }
+
+    /**
+     * Resolves a user-typed card reference: an exact id ({@code S2}), an English
+     * alias ({@code Golden_Rain_FM}) or the card name in any language, ignoring
+     * case, spaces and punctuation.
+     */
+    public static Card resolve(String input) {
+        if (input == null || input.isBlank()) {
+            return null;
+        }
+        Card exact = BY_ID.get(input.trim().toUpperCase(Locale.ROOT));
+        if (exact != null) {
+            return exact;
+        }
+        return BY_KEY.get(normalize(input));
+    }
+
+    private static void index(String key, Card card) {
+        String normalized = normalize(key);
+        if (!normalized.isEmpty()) {
+            BY_KEY.putIfAbsent(normalized, card);
+        }
+    }
+
+    private static String normalize(String value) {
+        StringBuilder result = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char character = value.charAt(i);
+            if (Character.isLetterOrDigit(character)) {
+                result.append(Character.toLowerCase(character));
+            }
+        }
+        return result.toString();
+    }
+
+    private static void putEnglish(String id, String name) {
+        ENGLISH_NAMES.put(id, name);
+    }
+
+    private static void registerEnglishNames() {
+        // ---- SIMPLE ----
+        putEnglish("S1", "Audiophile");
+        putEnglish("S2", "Golden_Rain_FM");
+        putEnglish("S3", "Mom_Go_Away_Plz");
+        putEnglish("S4", "LSD");
+        putEnglish("S5", "Depression");
+        putEnglish("S6", "I_Actually_Believed_It");
+        putEnglish("S7", "Dyslexia");
+        putEnglish("S8", "Burgers");
+        putEnglish("S9", "So_What");
+        putEnglish("S10", "You_Freak");
+        putEnglish("S11", "Whaaat");
+        putEnglish("S12", "Not_An_Office_Worker");
+        putEnglish("S13", "Flashing_Lights");
+        putEnglish("S14", "Diet");
+        putEnglish("S15", "Two_Plus_Two_Is_Eight");
+
+        // ---- RARE ----
+        putEnglish("R1", "Drowning_Help_Service");
+        putEnglish("R2", "Uncle_Gimme_A_Light");
+        putEnglish("R3", "Claustrophobia");
+        putEnglish("R4", "Sub_3");
+        putEnglish("R5", "My_Little_Goat");
+        putEnglish("R6", "Captcha");
+        putEnglish("R7", "Train_Surfer");
+        putEnglish("R8", "Perpetual_Motion");
+        putEnglish("R9", "Barrel");
+        putEnglish("R10", "Blogger");
+        putEnglish("R11", "Tunnel_Vision");
+        putEnglish("R12", "Cataract");
+        putEnglish("R13", "Rub_Your_Eyes");
+        putEnglish("R14", "Need_Glasses");
+        putEnglish("R15", "Back_To_The_Past");
+        putEnglish("R16", "This_Is_Sparta");
+        putEnglish("R17", "GTA_6");
+        putEnglish("R18", "Booster");
+        putEnglish("R19", "Jesus");
+        putEnglish("R20", "Mother_Teresa");
+        putEnglish("R21", "Pig_Rider");
+        putEnglish("R22", "Dota_2_Patch");
+        putEnglish("R23", "Energizer");
+        putEnglish("R24", "Giant");
+        putEnglish("R25", "Dwarf");
+        putEnglish("R26", "Fatty");
+        putEnglish("R27", "Skinny");
+        putEnglish("R28", "Mathematician");
+        putEnglish("R29", "True_Adam");
+        putEnglish("R30", "Kup_Kupchik");
+        putEnglish("R31", "Grass_Man");
+        putEnglish("R32", "Collab_Of_The_Year");
+        putEnglish("R33", "Little_Tasty_Baby");
+        putEnglish("R34", "Amputee");
+        putEnglish("R35", "Prank");
+        putEnglish("R36", "Blogger_Streamer_Actor");
+
+        // ---- EPIC ----
+        putEnglish("E1", "I_Am_A_Fool");
+        putEnglish("E2", "Kaboom");
+        putEnglish("E3", "Pokemon_Catch");
+        putEnglish("E4", "Manhunt");
+        putEnglish("E5", "Stasher");
+        putEnglish("E6", "P2P_Arbitrage");
+        putEnglish("E7", "The_Ask_Machine");
+        putEnglish("E8", "Vampire");
+        putEnglish("E9", "Young_Blessing");
+        putEnglish("E10", "Steampunk");
+        putEnglish("E11", "Boss_Signature");
+        putEnglish("E12", "Midas_Hand");
+        putEnglish("E13", "Guys_Im_Not_Local");
+        putEnglish("E14", "Andrey_Burim_Flow");
+        putEnglish("E15", "Imbalance");
+        putEnglish("E16", "Ozempic_Ass");
+        putEnglish("E17", "Rrage_Bite");
+        putEnglish("E18", "Domestic_Invalid");
+        putEnglish("E19", "September_1st");
+        putEnglish("E20", "Diabetic");
+        putEnglish("E21", "Whats_Up_Buddy");
+        putEnglish("E22", "A4_Paper");
+        putEnglish("E23", "Manipulator");
+        putEnglish("E24", "Falcon_Eye");
+        putEnglish("E25", "Xray");
+        putEnglish("E26", "Average_Value");
+        putEnglish("E27", "Mother_Russia");
+        putEnglish("E28", "Training_Closed");
+        putEnglish("E29", "Agent_47");
+        putEnglish("E30", "Cheat_Code");
+        putEnglish("E31", "Moneyphobia");
+        putEnglish("E32", "Finally");
+        putEnglish("E33", "Forty_Two");
+        putEnglish("E34", "Afghan");
+
+        // ---- LEGENDARY ----
+        putEnglish("L1", "Numbers_Hit_My_Head");
+        putEnglish("L2", "Hat");
+        putEnglish("L3", "Little_Shop");
+        putEnglish("L4", "Like_A_Fish_In_Water");
+        putEnglish("L5", "Where_Am_I");
+        putEnglish("L6", "GTA4_Run");
+        putEnglish("L7", "Im_Live");
+        putEnglish("L8", "Blue_Screen");
+        putEnglish("L9", "Jackpot");
+        putEnglish("L10", "Casual_Game");
+        putEnglish("L11", "Wildcard_Premium");
+        putEnglish("L12", "Tiktoker");
+        putEnglish("L13", "Dementia");
+
+        // ---- ARCANA ----
+        putEnglish("A1", "Vibecoder");
+        putEnglish("A2", "Blade_Runner");
+        putEnglish("A3", "Mob_Rain");
+        putEnglish("A4", "Cremation");
+        putEnglish("A5", "New_Minecraft");
+        putEnglish("A6", "New_York");
+        putEnglish("A7", "Delete_Mod");
     }
 }

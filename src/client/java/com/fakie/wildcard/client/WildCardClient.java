@@ -27,6 +27,7 @@ public class WildCardClient implements ClientModInitializer {
 				client.gui.setScreen(new CardScreen());
 			}
 			ClientOptionsController.tick(client);
+			WildcardMusic.tick(client);
 		});
 	}
 }

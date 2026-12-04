@@ -1,26 +1,57 @@
 {
-  "music.wildcard.track1": {
+  "music.wildcard.track": {
     "sounds": [
-      {
-        "name": "wildcard:music/track1",
-        "stream": true
-      }
-    ]
-  },
-  "music.wildcard.track2": {
-    "sounds": [
-      {
-        "name": "wildcard:music/track2",
-        "stream": true
-      }
-    ]
-  },
-  "music.wildcard.track3": {
-    "sounds": [
-      {
-        "name": "wildcard:music/track3",
-        "stream": true
-      }
+      { "name": "wildcard:music/track01", "stream": true },
+      { "name": "wildcard:music/track02", "stream": true },
+      { "name": "wildcard:music/track03", "stream": true },
+      { "name": "wildcard:music/track04", "stream": true },
+      { "name": "wildcard:music/track05", "stream": true },
+      { "name": "wildcard:music/track06", "stream": true },
+      { "name": "wildcard:music/track07", "stream": true },
+      { "name": "wildcard:music/track08", "stream": true },
+      { "name": "wildcard:music/track09", "stream": true },
+      { "name": "wildcard:music/track10", "stream": true },
+      { "name": "wildcard:music/track11", "stream": true },
+      { "name": "wildcard:music/track12", "stream": true },
+      { "name": "wildcard:music/track13", "stream": true },
+      { "name": "wildcard:music/track14", "stream": true },
+      { "name": "wildcard:music/track15", "stream": true },
+      { "name": "wildcard:music/track16", "stream": true },
+      { "name": "wildcard:music/track17", "stream": true },
+      { "name": "wildcard:music/track18", "stream": true },
+      { "name": "wildcard:music/track19", "stream": true },
+      { "name": "wildcard:music/track20", "stream": true },
+      { "name": "wildcard:music/track21", "stream": true },
+      { "name": "wildcard:music/track22", "stream": true },
+      { "name": "wildcard:music/track23", "stream": true },
+      { "name": "wildcard:music/track24", "stream": true },
+      { "name": "wildcard:music/track25", "stream": true },
+      { "name": "wildcard:music/track26", "stream": true },
+      { "name": "wildcard:music/track27", "stream": true },
+      { "name": "wildcard:music/track28", "stream": true },
+      { "name": "wildcard:music/track29", "stream": true },
+      { "name": "wildcard:music/track30", "stream": true },
+      { "name": "wildcard:music/track31", "stream": true },
+      { "name": "wildcard:music/track32", "stream": true },
+      { "name": "wildcard:music/track33", "stream": true },
+      { "name": "wildcard:music/track34", "stream": true },
+      { "name": "wildcard:music/track35", "stream": true },
+      { "name": "wildcard:music/track36", "stream": true },
+      { "name": "wildcard:music/track37", "stream": true },
+      { "name": "wildcard:music/track38", "stream": true },
+      { "name": "wildcard:music/track39", "stream": true },
+      { "name": "wildcard:music/track40", "stream": true },
+      { "name": "wildcard:music/track41", "stream": true },
+      { "name": "wildcard:music/track42", "stream": true },
+      { "name": "wildcard:music/track43", "stream": true },
+      { "name": "wildcard:music/track44", "stream": true },
+      { "name": "wildcard:music/track45", "stream": true },
+      { "name": "wildcard:music/track46", "stream": true },
+      { "name": "wildcard:music/track47", "stream": true },
+      { "name": "wildcard:music/track48", "stream": true },
+      { "name": "wildcard:music/track49", "stream": true },
+      { "name": "wildcard:music/track50", "stream": true },
+      { "name": "wildcard:music/track51", "stream": true }
     ]
   }
 }

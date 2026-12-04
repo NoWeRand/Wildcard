@@ -26,16 +26,20 @@ import java.util.Set;
 /**
  * In-game card deck.
  *
- * <p>The world behind the screen stays visible and blurred, while the cards
- * are laid out as one tight horizontal stack — exactly like the HTML mock-up
- * the design was based on. Arrow keys walk through the deck, the selected
- * card lifts above the rest, Enter cancels it, I/Escape closes the screen.</p>
+ * <p>The world behind the screen stays visible and blurred. At rest the cards
+ * sit in a tight horizontal stack along the bottom edge, each showing only its
+ * top third like a hand of cards peeking out of a sleeve. Hovering a card (or
+ * walking the deck with the arrow keys) pulls it out: it animates to the exact
+ * centre of the screen and is shown in full, while the rest stay tucked away.
+ * Enter/right-click cancels the pulled-out card, I/Escape closes the screen.</p>
  */
 public class CardScreen extends Screen {
     private static final int CARD_WIDTH = 134;
     private static final int CARD_HEIGHT = 190;
-    private static final float CARD_LIFT = 0.75F;
     private static final int CARD_STEP = 14;
+
+    /** How much of a resting card pokes above the bottom edge. */
+    private static final float PEEK_FRACTION = 1.0F / 3.0F;
 
     private static final float TITLE_SCALE = 1.35F;
     private static final int TITLE_LINE_HEIGHT = 11;
@@ -45,10 +49,8 @@ public class CardScreen extends Screen {
     private static final int BODY_TOP = 0xFF1A1B22;
     private static final int BODY_BOTTOM = 0xFF0C0D12;
     private static final int BADGE_BG = 0xFF14151B;
-    private static final int TEXT = 0xFFF1F2F6;
     private static final int MUTED = 0xFFB4B7C2;
     private static final int DIM = 0xFF717584;
-    private static final int GREEN = 0xFF55D66B;
 
     private final Map<String, Float> liftByCard = new HashMap<>();
     private final List<CardView> views = new ArrayList<>();
@@ -59,6 +61,8 @@ public class CardScreen extends Screen {
     private boolean deckPlaced;
     private float uiScale = 1.0F;
     private long lastFrameMs;
+    private int lastMouseX = Integer.MIN_VALUE;
+    private int lastMouseY = Integer.MIN_VALUE;
 
     private String notice = "";
     private int noticeColor = 0xFFFF7A7A;
@@ -88,6 +92,8 @@ public class CardScreen extends Screen {
         this.liftByCard.clear();
         this.selectedId = null;
         this.hoveredId = null;
+        this.lastMouseX = Integer.MIN_VALUE;
+        this.lastMouseY = Integer.MIN_VALUE;
 
         this.ensureSelection(this.cards());
     }
@@ -104,7 +110,6 @@ public class CardScreen extends Screen {
         this.extractBlurredBackground(graphics);
         graphics.fill(0, 0, this.width, this.height, 0xA6000000);
         graphics.fillGradient(0, 0, this.width, Math.max(56, this.height / 5), 0x66000000, 0x00000000);
-        graphics.fillGradient(0, this.height - Math.max(72, this.height / 6), this.width, this.height, 0x00000000, 0x99000000);
     }
 
     // ------------------------------------------------------------------
@@ -135,9 +140,22 @@ public class CardScreen extends Screen {
         }
 
         this.buildViews(cards, layout);
-        this.hoveredId = this.hitTest(mouseX, mouseY);
 
-        this.drawDeckShadow(graphics, layout);
+        // Hovering a resting card pulls it out. Because the deck slides until
+        // the pulled-out card is centred, re-testing every frame would let the
+        // deck chase a stationary pointer; only test when the mouse actually
+        // moves, so the pulled-out card stays put.
+        boolean mouseMoved = (int) mouseX != this.lastMouseX || (int) mouseY != this.lastMouseY;
+        this.lastMouseX = (int) mouseX;
+        this.lastMouseY = (int) mouseY;
+
+        if (mouseMoved) {
+            String hit = this.hitTest(mouseX, mouseY);
+            if (hit != null) {
+                this.selectedId = hit;
+            }
+            this.hoveredId = hit;
+        }
 
         for (CardView view : this.views) {
             boolean selected = view.card().id().equals(this.selectedId);
@@ -184,8 +202,10 @@ public class CardScreen extends Screen {
             this.selectedId = null;
             return;
         }
-        if (this.selectedId == null || indexOf(cards, this.selectedId) < 0) {
-            this.selectedId = cards.get(0).id();
+        // The deck opens completely at rest: a card is only pulled out when
+        // the player hovers it or walks through the deck with the arrows.
+        if (this.selectedId != null && indexOf(cards, this.selectedId) < 0) {
+            this.selectedId = null;
         }
     }
 
@@ -211,10 +231,12 @@ public class CardScreen extends Screen {
 
         int index = indexOf(cards, this.selectedId);
         if (index < 0) {
-            index = 0;
+            index = direction >= 0 ? 0 : cards.size() - 1;
+        } else {
+            index = Math.floorMod(index + direction, cards.size());
         }
-        index = Math.floorMod(index + direction, cards.size());
         this.selectedId = cards.get(index).id();
+        this.hoveredId = this.selectedId;
     }
 
     private void updateLifts(List<Card> cards, float smoothing) {
@@ -236,71 +258,98 @@ public class CardScreen extends Screen {
     // ------------------------------------------------------------------
 
     private Layout layout(int count) {
-        boolean compact = this.height < 330;
-        float availableHeight = Math.max(120.0F, this.height - (compact ? 34.0F : 48.0F));
-        float scale = Math.min(1.35F, availableHeight / (CARD_HEIGHT * (1.0F + CARD_LIFT)));
+        // Leave room at the top for the header and at the bottom for the
+        // resting deck, then cap the card so the pulled-out card fits the
+        // screen with a little breathing room around it.
+        float availableHeight = Math.max(120.0F, this.height - 96.0F);
+        float scale = Math.min(1.35F, availableHeight / CARD_HEIGHT);
         scale = Math.max(0.55F, scale);
         scale = Math.min(scale, (this.width - 24.0F) / CARD_WIDTH);
 
         float cardWidth = CARD_WIDTH * scale;
         float cardHeight = CARD_HEIGHT * scale;
         float step = CARD_STEP * scale;
-        float totalHeight = cardHeight * (1.0F + CARD_LIFT);
-        float top = compact
-                ? Math.max(14.0F, (this.height - totalHeight) * 0.5F + 2.0F)
-                : Math.max(26.0F, (this.height - totalHeight) * 0.5F + 2.0F);
-        float baseline = top + totalHeight;
+        float restTop = this.height - cardHeight * PEEK_FRACTION;
         float deckWidth = cardWidth + step * Math.max(0, count - 1);
 
-        return new Layout(scale, cardWidth, cardHeight, step, baseline, deckWidth);
+        return new Layout(scale, cardWidth, cardHeight, step, restTop, deckWidth);
     }
 
     private float targetDeckLeft(List<Card> cards, Layout layout) {
-        float margin = 18.0F;
-        if (layout.deckWidth() <= this.width - margin * 2.0F) {
+        int index = indexOf(cards, this.selectedId);
+        if (index < 0) {
+            // Nothing is pulled out: keep the whole resting hand centred.
             return (this.width - layout.deckWidth()) * 0.5F;
         }
 
-        int index = Math.max(0, indexOf(cards, this.selectedId));
-        float center = index * layout.step() + layout.cardWidth() * 0.5F;
-        float target = this.width * 0.5F - center;
-        float min = this.width - margin - layout.deckWidth();
-        float max = margin;
-        return Mth.clamp(target, min, max);
+        // The pulled-out card is what the eye follows, so the deck slides until
+        // that card sits exactly in the middle of the screen.
+        float slotCenter = index * layout.step() + layout.cardWidth() * 0.5F;
+        return this.width * 0.5F - slotCenter;
     }
 
     private void buildViews(List<Card> cards, Layout layout) {
         this.views.clear();
 
+        float liftedLeft = (this.width - layout.cardWidth()) * 0.5F;
+        float liftedTop = (this.height - layout.cardHeight()) * 0.5F;
+
         for (int i = 0; i < cards.size(); i++) {
             Card card = cards.get(i);
-            float baseX = this.deckLeft + i * layout.step();
-            if (baseX + layout.cardWidth() < -12.0F || baseX > this.width + 12.0F) {
+            float restX = this.deckLeft + i * layout.step();
+            float lift = this.liftByCard.getOrDefault(card.id(), 0.0F);
+            float x = Mth.lerp(lift, restX, liftedLeft);
+            float y = Mth.lerp(lift, layout.restTop(), liftedTop);
+
+            if (x + layout.cardWidth() < -12.0F || x > this.width + 12.0F) {
                 continue;
             }
 
-            float lift = this.liftByCard.getOrDefault(card.id(), 0.0F);
-            float top = layout.baseline() - layout.cardHeight() * (1.0F + CARD_LIFT * lift);
             this.views.add(new CardView(
                     card,
-                    Math.round(baseX),
-                    Math.round(top),
+                    Math.round(x),
+                    Math.round(y),
                     Math.round(layout.cardWidth()),
                     Math.round(layout.cardHeight()),
-                    i == cards.size() - 1
+                    Math.round(restX),
+                    Math.round(layout.restTop())
             ));
         }
+
+        // Resting cards keep their left-to-right stacking; the pulled-out card
+        // is drawn last so it sits on top of the whole deck.
+        this.views.sort(Comparator.comparingDouble(
+                view -> this.liftByCard.getOrDefault(view.card().id(), 0.0F)));
     }
 
     private String hitTest(double mouseX, double mouseY) {
+        // Keep the pulled-out card alive while the pointer stays on it.
+        if (this.selectedId != null) {
+            for (CardView view : this.views) {
+                if (view.card().id().equals(this.selectedId) && contains(view, mouseX, mouseY)) {
+                    return this.selectedId;
+                }
+            }
+        }
+
+        // Otherwise the pointer picks the topmost resting strip it is over.
         for (int i = this.views.size() - 1; i >= 0; i--) {
             CardView view = this.views.get(i);
-            if (mouseX >= view.x() && mouseX < view.x() + view.width()
-                    && mouseY >= view.y() && mouseY < view.y() + view.height()) {
+            if (containsRest(view, mouseX, mouseY)) {
                 return view.card().id();
             }
         }
         return null;
+    }
+
+    private static boolean contains(CardView view, double x, double y) {
+        return x >= view.x() && x < view.x() + view.width()
+                && y >= view.y() && y < view.y() + view.height();
+    }
+
+    private static boolean containsRest(CardView view, double x, double y) {
+        return x >= view.restX() && x < view.restX() + view.width()
+                && y >= view.restTop();
     }
 
     // ------------------------------------------------------------------
@@ -380,11 +429,10 @@ public class CardScreen extends Screen {
         this.drawSpacedCentered(graphics, rarityLabel, CARD_WIDTH / 2.0F, rarityY,
                 1.0F, rarityColor, 1.5F, rainbow, now);
 
-        // Description. Keep it above the 25% of the card that the rest of the
-        // deck covers, otherwise the bottom lines would be hidden by the
-        // following cards.
+        // Description. The pulled-out card is shown in full, so it can use the
+        // whole card face.
         int descriptionY = dividerY + 21;
-        int safeBottom = view.last() ? CARD_HEIGHT - 24 : Math.round(CARD_HEIGHT * CARD_LIFT);
+        int safeBottom = CARD_HEIGHT - 24;
         int maxDescriptionLines = Math.max(2, (safeBottom - descriptionY - 2) / 9);
         List<String> descriptionLines = this.wrap(card.description(), 1.0F, CARD_WIDTH - 20, maxDescriptionLines);
         this.drawCenteredLines(graphics, descriptionLines, CARD_WIDTH / 2.0F, descriptionY,
@@ -398,18 +446,6 @@ public class CardScreen extends Screen {
         this.drawCenteredText(graphics, code, CARD_WIDTH / 2.0F, CARD_HEIGHT - 14, 1.0F, codeColor, false);
 
         graphics.pose().popMatrix();
-    }
-
-    private void drawDeckShadow(GuiGraphicsExtractor graphics, Layout layout) {
-        if (this.views.isEmpty()) {
-            return;
-        }
-
-        int left = Math.round(this.deckLeft);
-        int right = Math.round(this.deckLeft + layout.deckWidth());
-        int baseline = Math.round(layout.baseline());
-        graphics.fillGradient(left + 18, baseline - 2, right - 18, baseline + 22, 0x77000000, 0x00000000);
-        graphics.fill(left + 30, baseline - 1, right - 30, baseline + 1, 0x55000000);
     }
 
     private void drawDivider(GuiGraphicsExtractor graphics, int y, int color, boolean rainbow, long now) {
@@ -466,90 +502,20 @@ public class CardScreen extends Screen {
     // ------------------------------------------------------------------
 
     private void drawChrome(GuiGraphicsExtractor graphics, List<Card> cards, long now) {
-        if (this.height < 330) {
-            // Keep the tiny window clean: the cards are the interface.
-            this.drawSpacedCentered(graphics, "КОЛОДА", this.width / 2.0F, 4.0F,
-                    1.0F, 0xFF8A8E9B, 1.5F, false, now);
-            this.drawRightText(graphics, ClientWildcardState.collected() + " / 1000",
-                    this.width - 10.0F, 6.0F, 0.9F, DIM, false);
-
-            int selected = indexOf(cards, this.selectedId);
-            if (cards.size() > 1 && selected >= 0) {
-                this.drawText(graphics, (selected + 1) + " / " + cards.size(),
-                        10.0F, 6.0F, 0.9F, DIM, false);
-            }
-        } else {
-            String title = this.width >= 520 ? "WILDCARD · КОЛОДА" : "КОЛОДА";
-            this.drawSpacedCentered(graphics, title, this.width / 2.0F, 10.0F,
-                    1.5F, TEXT, 2.0F, false, now);
-
-            String collected = ClientWildcardState.collected() + " / 1000";
-            this.drawRightText(graphics, collected, this.width - 14.0F, 12.0F, 1.0F, DIM, false);
-
-            if (this.width >= 600) {
-                String task = ClientWildcardState.initialized()
-                        ? ClientWildcardState.taskName()
-                        : "ОЖИДАНИЕ...";
-                boolean done = ClientWildcardState.completed();
-                if (done) {
-                    task += " · ГОТОВО";
-                }
-
-                String label = "ЗАДАНИЕ";
-                int maximum = Math.max(40, this.width / 3 - 64);
-                String shortened = this.font.plainSubstrByWidth(task, maximum);
-                if (!shortened.equals(task)) {
-                    shortened += "…";
-                }
-
-                this.drawText(graphics, label, 14.0F, 12.0F, 1.0F, DIM, false);
-                this.drawText(graphics, shortened, 14.0F + this.font.width(label) + 6.0F, 12.0F,
-                        1.0F, done ? GREEN : 0xFFFFD34E, false);
-            }
-
-            // Selected card counter is useful when the deck is longer than the screen.
-            if (cards.size() > 1) {
-                int selected = indexOf(cards, this.selectedId);
-                if (selected >= 0) {
-                    String counter = (selected + 1) + " / " + cards.size();
-                    this.drawRightText(graphics, counter, this.width - 14.0F, 25.0F, 0.9F, DIM, false);
-                }
-            }
-        }
-
-        this.drawTokenLine(graphics, now);
-        this.drawHint(graphics);
+        this.drawNav(graphics, cards);
         this.drawNotice(graphics, now);
     }
 
-    private void drawTokenLine(GuiGraphicsExtractor graphics, long now) {
-        int x = 14;
-        int y = this.height - 13;
-
-        if (this.width >= 720) {
-            this.drawText(graphics, "ОТМЕНА", x, y, 0.9F, DIM, false);
-            x += this.font.width("ОТМЕНА") + 7;
+    /** The only persistent chrome is a pair of arrows at the bottom. */
+    private void drawNav(GuiGraphicsExtractor graphics, List<Card> cards) {
+        if (cards.size() <= 1) {
+            return;
         }
 
-        for (Rarity rarity : Rarity.values()) {
-            String value = rarity.shortName() + " " + ClientWildcardState.cancelTokens(rarity);
-            int color = rarity == Rarity.ARCANA ? rainbow(now, 0.2F) : rarity.color();
-            this.drawText(graphics, value, x, y, 0.9F, color, false);
-            x += this.font.width(value) + 7;
-        }
-    }
-
-    private void drawHint(GuiGraphicsExtractor graphics) {
-        String hint;
-        if (this.width >= 680) {
-            hint = "← →  ВЫБРАТЬ   ·   ENTER  ОТМЕНА   ·   I / ESC  ЗАКРЫТЬ";
-        } else if (this.width >= 470) {
-            hint = "← →  ·  ENTER  ·  I / ESC";
-        } else {
-            hint = "← →  ·  ENTER  ·  ESC";
-        }
-        this.drawCenteredText(graphics, hint, this.width / 2.0F, this.height - 13.0F,
-                0.9F, DIM, false);
+        int y = this.height - 15;
+        float center = this.width / 2.0F;
+        this.drawCenteredText(graphics, "←", center - 34.0F, y, 1.6F, MUTED, true);
+        this.drawCenteredText(graphics, "→", center + 34.0F, y, 1.6F, MUTED, true);
     }
 
     private void drawNotice(GuiGraphicsExtractor graphics, long now) {
@@ -571,7 +537,7 @@ public class CardScreen extends Screen {
         int textWidth = (int) (this.font.width(text) * 1.05F);
         int backgroundWidth = textWidth + 26;
         int x = (this.width - backgroundWidth) / 2;
-        int y = this.height - 44;
+        int y = 14;
 
         this.roundRect(graphics, x, y, backgroundWidth, 19, 6,
                 withAlpha(0x0B0C10, Math.min(225, alpha)));
@@ -699,15 +665,6 @@ public class CardScreen extends Screen {
         }
     }
 
-    private void drawText(GuiGraphicsExtractor graphics, String text, float x, float y,
-                          float scale, int color, boolean shadow) {
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(x, y);
-        graphics.pose().scale(scale, scale);
-        graphics.text(this.font, text, 0, 0, color, shadow);
-        graphics.pose().popMatrix();
-    }
-
     private void drawCenteredText(GuiGraphicsExtractor graphics, String text, float centerX, float y,
                                   float scale, int color, boolean shadow) {
         graphics.pose().pushMatrix();
@@ -715,11 +672,6 @@ public class CardScreen extends Screen {
         graphics.pose().scale(scale, scale);
         graphics.text(this.font, text, -this.font.width(text) / 2, 0, color, shadow);
         graphics.pose().popMatrix();
-    }
-
-    private void drawRightText(GuiGraphicsExtractor graphics, String text, float right, float y,
-                               float scale, int color, boolean shadow) {
-        this.drawText(graphics, text, right - this.font.width(text) * scale, y, scale, color, shadow);
     }
 
     private void drawSpacedCentered(GuiGraphicsExtractor graphics, String text, float centerX, float y,
@@ -850,10 +802,11 @@ public class CardScreen extends Screen {
     // Data holders
     // ------------------------------------------------------------------
 
-    private record CardView(Card card, int x, int y, int width, int height, boolean last) {
+    private record CardView(Card card, int x, int y, int width, int height,
+                            int restX, int restTop) {
     }
 
     private record Layout(float scale, float cardWidth, float cardHeight,
-                          float step, float baseline, float deckWidth) {
+                          float step, float restTop, float deckWidth) {
     }
 }
